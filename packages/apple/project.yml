@@ -105,7 +105,11 @@ targets:
     templates: [AppGroup]
     type: tv-app-extension
     platform: tvOS
-    sources: [Sources/TopShelf]
+    sources:
+      # Shared is a group of its own, as the app has it too: Xcode 27.2 opens no project with one group in two places.
+      - path: Sources/TopShelf
+        excludes: [Shared]
+      - Sources/TopShelf/Shared
     settings:
       PRODUCT_NAME: TopShelf
       PRODUCT_BUNDLE_IDENTIFIER: io.github.viren070.aiostreams.topshelf
