@@ -54,11 +54,11 @@ jobs:
   build:
     name: build (${{ matrix.system }})
     needs: web
-    runs-on: xcode-27
-    timeout-minutes: 60
+    runs-on: getmac
+    timeout-minutes: 90
     strategy:
       matrix:
-        system: [ios, tvos]
+        system: [ios]
     env:
       SYSTEM: ${{ matrix.system }}
     defaults:
@@ -70,6 +70,39 @@ jobs:
         with:
           name: web
           path: packages/web/dist-standalone
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Rust
+        working-directory: .
+        run: |
+          command -v rustup >/dev/null || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install nightly --profile minimal --component rust-src --target aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+          echo "RUSTUP_TOOLCHAIN=stable" >>"$GITHUB_ENV"
+      # In place of the release renderer.pin names.
+      - uses: actions/checkout@v7
+        with:
+          repository: mickey2266/renderer
+          ref: scroll-on-display-thread
+          path: renderer
+      - name: Renderer
+        working-directory: renderer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CARGO_PROFILE_RELEASE_DEBUG: 0
+        run: |
+          git log -1 --format='renderer %H %s'
+          gh release download "$(cat libs/version.txt)" -R AIOStreams/libs -p libs-ios.zip
+          shasum -a 256 -c --ignore-missing libs/SHA256SUMS
+          mkdir -p libs/prebuilt/ios
+          unzip -q libs-ios.zip -d libs/prebuilt/ios
+          npm ci --prefix dom
+          node scripts/sources.mjs
+          scripts/apple.sh ios
+          echo "RENDERER_LIBS=$PWD/target/apple" >>"$GITHUB_ENV"
       - run: node scripts/prepare.mjs --skip-web --skip-natives
       - id: natives
         uses: actions/cache@v6
